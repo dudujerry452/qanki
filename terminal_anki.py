@@ -235,7 +235,7 @@ class Formatter:
     def print_word(cls, word):
         """Print word in large, bold format"""
         print()
-        cls.print_centered(word.upper(), Colors.BOLD)
+        cls.print_centered(word, Colors.BOLD)
         print()
 
     @classmethod
