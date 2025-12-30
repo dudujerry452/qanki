@@ -1,0 +1,106 @@
+# Terminal Anki
+
+A minimal CLI vocabulary learning application using spaced repetition (SM-2 algorithm).
+
+## Quick Start
+
+```bash
+# Start learning immediately
+python3 terminal_anki.py
+
+# Show menu (for deck management and settings)
+python3 terminal_anki.py --menu
+```
+
+## Features
+
+- **Direct Learning Mode**: Run and start learning immediately
+- **Spaced Repetition**: SM-2 algorithm for optimal review scheduling
+- **Deck System**: Import and manage multiple Anki decks (.apkg format)
+- **Minimal UI**: Clean interface with red/green/black-white colors only
+- **Single-Key Input**: Fast navigation without pressing Enter
+- **Instant Quit**: Press `q` or `Ctrl+C` to save and exit anytime
+
+## Learning Controls
+
+| Key | Function |
+|-----|----------|
+| `Space` | Flip card (show answer) |
+| `1` | Again (forgot completely) |
+| `2` | Hard (difficult recall) |
+| `3` | Good (correct with effort) |
+| `4` | Easy (perfect recall) |
+| `q` | Quit and save |
+| `Ctrl+C` | Quit and save |
+
+## Rating System
+
+| Rating | Next Review | Description |
+|--------|-------------|-------------|
+| 1 (Again) | Soon | Reset progress, relearn |
+| 2 (Hard) | 1-3 days | Weak recall, reduced interval |
+| 3 (Good) | 6+ days | Normal mastery, algorithm progression |
+| 4 (Easy) | 10+ days | Perfect recall, accelerated interval |
+
+## Menu Mode
+
+```bash
+python3 terminal_anki.py --menu
+```
+
+**Main Menu**:
+- `[1]` Start Learning
+- `[2]` Select Deck
+- `[3]` Manage Decks (Import/Export/Delete/Reset)
+- `[4]` Settings
+- `[0]` Exit
+
+**Settings**:
+- New cards per day (default: 20)
+- Review cards per day (default: 200)
+- Show phonetic (default: ON)
+- Show example (default: ON)
+- Auto play audio (default: ON)
+
+## Importing Decks
+
+1. Place `.apkg` files in the `decks/` folder
+2. Run `python3 terminal_anki.py --menu`
+3. Select `[3] Manage Decks` → `[1] Import`
+4. Enter package path and deck name
+
+## File Structure
+
+```
+qanki/
+├── terminal_anki.py        # Main application
+├── anki_package.py         # Deck manager (.apkg import/export)
+├── coca_parser.py          # COCA vocabulary parser
+├── .gitignore              # Git ignore rules
+├── QUICK_REFERENCE.md      # Quick reference guide
+├── decks/                  # .apkg packages folder
+│   ├── COCA_0001-1000.apkg
+│   ├── COCA_1001-2000.apkg
+│   └── ...
+└── coca-vocabulary-20000/  # COCA source data (optional)
+```
+
+## Dependencies
+
+- Python 3.6+
+- Standard library only (no external packages required)
+
+## Data Safety
+
+- ✅ Auto-save after each card rating
+- ✅ Progress saved to SQLite database
+- ✅ Export decks as `.apkg` for backup
+- ✅ Settings saved to `config.json`
+
+## License
+
+MIT
+
+## Version
+
+v3.3 - Direct Learning Mode with Quit Support

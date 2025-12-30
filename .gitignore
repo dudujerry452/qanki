@@ -1,0 +1,46 @@
+# Python
+__pycache__/
+*.pyc
+*.pyo
+*.pyd
+.Python
+*.so
+*.egg
+*.egg-info/
+dist/
+build/
+
+# Virtual Environment
+venv/
+env/
+ENV/
+
+# User data and config
+vocab.db
+config.json
+*.db
+*.apkg-journal
+
+# IDE
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+
+# macOS
+.DS_Store
+
+# Backup files
+*_backup_*
+*.bak
+*~
+
+# Logs
+*.log
+
+# Claude
+.claude/
+
+# Temporary files
+cleanup_project.sh
