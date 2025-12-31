@@ -2,15 +2,56 @@
 
 A minimal CLI vocabulary learning application using spaced repetition (SM-2 algorithm).
 
+## Installation
+
+### Option 1: Add to PATH (Recommended)
+
+Add the qanki directory to your PATH to run from anywhere:
+
+```bash
+# Add to ~/.zshrc or ~/.bashrc
+export PATH="$PATH:$HOME/qanki"
+
+# Reload shell
+source ~/.zshrc  # or source ~/.bashrc
+
+# Now you can run from anywhere
+anki              # Start learning
+anki --menu       # Show menu
+```
+
+### Option 2: Create Symlink
+
+```bash
+# Create symlink in /usr/local/bin (adjust path as needed)
+ln -s ~/qanki/anki /usr/local/bin/anki
+
+# Now you can run from anywhere
+anki
+```
+
+### Option 3: Run Directly
+
+```bash
+# From project directory
+cd ~/qanki
+./anki
+
+# Or with full path
+~/qanki/anki
+```
+
 ## Quick Start
 
 ```bash
 # Start learning immediately
-python3 terminal_anki.py
+anki
 
 # Show menu (for deck management and settings)
-python3 terminal_anki.py --menu
+anki --menu
 ```
+
+**Note**: All data (vocab.db, config.json, decks/) is stored in the qanki directory, regardless of where you run the command.
 
 ## Features
 

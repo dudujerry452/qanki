@@ -21,6 +21,12 @@ import termios
 from anki_package import DeckManager
 
 
+# ==================== Path Helper ====================
+def get_script_dir():
+    """Get the directory where this script is located"""
+    return Path(__file__).parent.absolute()
+
+
 # ==================== Exceptions ====================
 class QuitException(Exception):
     """Raised when user wants to quit (press q)"""
@@ -364,9 +370,10 @@ class AudioPlayer:
 class TerminalAnki:
     """Main application controller with deck support"""
 
-    def __init__(self, settings):
+    def __init__(self, settings, script_dir):
         self.settings = settings
-        self.deck_manager = DeckManager()
+        self.script_dir = script_dir
+        self.deck_manager = DeckManager(db_path=str(script_dir / "vocab.db"))
         self.formatter = Formatter()
         self.scheduler = SM2Scheduler()
         self.audio_player = AudioPlayer()
@@ -376,6 +383,14 @@ class TerminalAnki:
         decks = self.deck_manager.list_decks()
         if not decks:
             self.show_welcome_screen()
+
+    def resolve_path(self, path_str):
+        """Resolve path relative to script directory if not absolute"""
+        path = Path(path_str)
+        if path.is_absolute():
+            return str(path)
+        else:
+            return str(self.script_dir / path)
 
     def show_welcome_screen(self):
         """Welcome screen for first-time users"""
@@ -393,7 +408,7 @@ class TerminalAnki:
         if choice == '1':
             try:
                 deck_id, cards = self.deck_manager.import_apkg(
-                    "decks/COCA_0001-1000.apkg",
+                    str(self.script_dir / "decks/COCA_0001-1000.apkg"),
                     "COCA Basic 1-1000"
                 )
                 print(f"\n  {Colors.GREEN}Imported {cards} cards{Colors.RESET}\n")
@@ -406,7 +421,9 @@ class TerminalAnki:
             package_path = input(f"\n  Package path > ").strip()
             deck_name = input(f"  Deck name > ").strip()
             try:
-                deck_id, cards = self.deck_manager.import_apkg(package_path, deck_name)
+                # Resolve path relative to script directory
+                resolved_path = self.resolve_path(package_path)
+                deck_id, cards = self.deck_manager.import_apkg(resolved_path, deck_name)
                 print(f"\n  {Colors.GREEN}Imported {cards} cards{Colors.RESET}\n")
                 self.current_deck_id = deck_id
                 self.settings.set('current_deck_id', deck_id)
@@ -618,13 +635,28 @@ class TerminalAnki:
 
             cursor = self.deck_manager.conn.cursor()
 
+            # Calculate how many new cards already learned today
+            # Count cards that are in 'learning' state with low repetitions (likely new today)
+            today_start = datetime.now().replace(hour=0, minute=0, second=0, microsecond=0).isoformat()
+            cursor.execute("""
+                SELECT COUNT(*) as count FROM cards_v3
+                WHERE deck_id = ?
+                  AND card_state = 'learning'
+                  AND repetitions <= 1
+                  AND last_reviewed_at >= ?
+            """, (self.current_deck_id, today_start))
+            today_new_count = cursor.fetchone()['count']
+
+            # Adjust new card limit based on today's progress
+            remaining_new = max(0, new_limit - today_new_count)
+
             # Get new cards
             cursor.execute("""
                 SELECT * FROM cards_v3
                 WHERE deck_id = ? AND card_state = 'new'
                 ORDER BY id ASC
                 LIMIT ?
-            """, (self.current_deck_id, new_limit))
+            """, (self.current_deck_id, remaining_new))
             new_cards = list(cursor.fetchall())
 
             # Get due cards
@@ -641,14 +673,111 @@ class TerminalAnki:
 
             total = len(new_cards) + len(due_cards)
 
-            # No cards message
+            # No cards message - show daily summary
             if total == 0:
-                print(f"\n  All caught up! No cards due.\n")
-                if not loop:
-                    print(f"  Press ANY KEY...", end='', flush=True)
-                    KeyPress.wait_for_key()
+                # Get today's review count
+                cursor = self.deck_manager.conn.cursor()
+                today_start = datetime.now().replace(hour=0, minute=0, second=0, microsecond=0).isoformat()
+
+                cursor.execute("""
+                    SELECT COUNT(*) as count FROM cards_v3
+                    WHERE deck_id = ?
+                      AND last_reviewed_at >= ?
+                """, (self.current_deck_id, today_start))
+                today_count = cursor.fetchone()['count']
+
+                # Get tomorrow's due count
+                tomorrow_end = (datetime.now() + timedelta(days=1)).replace(
+                    hour=23, minute=59, second=59
+                ).isoformat()
+
+                cursor.execute("""
+                    SELECT COUNT(*) as count FROM cards_v3
+                    WHERE deck_id = ?
+                      AND card_state IN ('learning', 'review')
+                      AND next_review_time <= ?
+                      AND next_review_time > ?
+                """, (self.current_deck_id, tomorrow_end, now))
+                tomorrow_count = cursor.fetchone()['count']
+
+                # Check if there are more cards available
+                cursor.execute("""
+                    SELECT COUNT(*) as count FROM cards_v3
+                    WHERE deck_id = ? AND card_state = 'new'
+                """, (self.current_deck_id,))
+                remaining_new_cards = cursor.fetchone()['count']
+
+                print(f"\n  {Colors.GREEN}✓ All done for today!{Colors.RESET}\n")
+                if today_count > 0:
+                    print(f"  Reviewed: {today_count} cards")
+                if tomorrow_count > 0:
+                    print(f"  Tomorrow: {tomorrow_count} cards due")
+                print()
+
+                # Ask if user wants to continue learning
+                if remaining_new_cards > 0:
+                    print(f"  Available: {remaining_new_cards} new cards remaining\n")
+                    print(f"  [1] Continue learning (+10 new cards)")
+                    print(f"  [2] Continue learning (+20 new cards)")
+                    print(f"  [0] Stop for today")
                     print()
-                return
+                    print(f"  > ", end='', flush=True)
+
+                    try:
+                        choice = KeyPress.wait_for_key(valid_keys=['0', '1', '2'], allow_quit=allow_quit)
+                        print(f"{choice}")  # Echo the choice
+
+                        if choice == '1':
+                            # Continue with 10 more cards
+                            print(f"\n  {Colors.GREEN}Continuing with 10 more cards...{Colors.RESET}\n")
+                            # Temporarily increase the limit for this session
+                            cursor.execute("""
+                                SELECT * FROM cards_v3
+                                WHERE deck_id = ? AND card_state = 'new'
+                                ORDER BY id ASC
+                                LIMIT 10
+                            """, (self.current_deck_id,))
+                            new_cards = list(cursor.fetchall())
+                            # Continue to the review loop below
+                        elif choice == '2':
+                            # Continue with 20 more cards
+                            print(f"\n  {Colors.GREEN}Continuing with 20 more cards...{Colors.RESET}\n")
+                            cursor.execute("""
+                                SELECT * FROM cards_v3
+                                WHERE deck_id = ? AND card_state = 'new'
+                                ORDER BY id ASC
+                                LIMIT 20
+                            """, (self.current_deck_id,))
+                            new_cards = list(cursor.fetchall())
+                            # Continue to the review loop below
+                        else:  # choice == '0' or quit
+                            if not loop:
+                                print(f"\n  Press ANY KEY...", end='', flush=True)
+                                KeyPress.wait_for_key()
+                                print()
+                            return
+                    except (QuitException, KeyboardInterrupt):
+                        print()
+                        return
+
+                    # If user chose to continue, set total and continue to review loop
+                    due_cards = []  # No due cards since we're in the "all done" branch
+                    total = len(new_cards)
+                    if total == 0:
+                        print(f"\n  {Colors.RED}No more cards available{Colors.RESET}\n")
+                        if not loop:
+                            print(f"  Press ANY KEY...", end='', flush=True)
+                            KeyPress.wait_for_key()
+                            print()
+                        return
+                    # Fall through to the review loop below
+                else:
+                    # No more new cards available
+                    if not loop:
+                        print(f"  Press ANY KEY...", end='', flush=True)
+                        KeyPress.wait_for_key()
+                        print()
+                    return
 
             # Mix new and review cards (interleave them)
             all_cards = []
@@ -660,17 +789,26 @@ class TerminalAnki:
                     all_cards.append(new_cards[i])
 
             # Review all cards
+            reviewed_count = 0
             try:
                 for idx, card in enumerate(all_cards, 1):
                     print(f"\n  [{idx}/{total}]")
                     self.review_card(card, allow_quit=allow_quit)
+                    reviewed_count += 1
             except (QuitException, KeyboardInterrupt):
                 # User quit - save and exit
-                print(f"\n  {Colors.GREEN}Saved{Colors.RESET}\n")
+                if reviewed_count > 0:
+                    print(f"\n  {Colors.GREEN}Saved ({reviewed_count} cards reviewed){Colors.RESET}\n")
+                else:
+                    print(f"\n  {Colors.GREEN}Saved{Colors.RESET}\n")
                 return
 
             # Session complete
-            print(f"\n  {Colors.GREEN}Session complete!{Colors.RESET}\n")
+            new_reviewed = sum(1 for c in all_cards[:reviewed_count] if c in new_cards)
+            due_reviewed = reviewed_count - new_reviewed
+
+            print(f"\n  {Colors.GREEN}✓ Session complete!{Colors.RESET}")
+            print(f"  New: {new_reviewed} | Review: {due_reviewed}\n")
 
             # If not looping, exit
             if not loop:
@@ -720,7 +858,7 @@ class TerminalAnki:
         """Import deck from .apkg file"""
         print("\n  Available packages in decks/:")
         try:
-            packages = sorted(Path("decks").glob("*.apkg"))
+            packages = sorted((self.script_dir / "decks").glob("*.apkg"))
             for i, pkg in enumerate(packages[:10], 1):  # Show first 10
                 print(f"    {i}. {pkg.name}")
             if len(packages) > 10:
@@ -733,7 +871,9 @@ class TerminalAnki:
         deck_name = input(f"  {Colors.CYAN}Deck name > {Colors.RESET}").strip()
 
         try:
-            deck_id, cards = self.deck_manager.import_apkg(package_path, deck_name)
+            # Resolve path relative to script directory
+            resolved_path = self.resolve_path(package_path)
+            deck_id, cards = self.deck_manager.import_apkg(resolved_path, deck_name)
             if cards > 0:
                 print(f"\n  {Colors.GREEN}✓ Imported {cards} cards!{Colors.RESET}\n")
             else:
@@ -761,8 +901,10 @@ class TerminalAnki:
             if 1 <= choice <= len(decks):
                 deck = decks[choice - 1]
                 output_path = input(f"  {Colors.CYAN}Output path > {Colors.RESET}").strip()
-                self.deck_manager.export_deck(deck['id'], output_path)
-                print(f"\n  {Colors.GREEN}✓ Exported to {output_path}{Colors.RESET}\n")
+                # Resolve path relative to script directory
+                resolved_path = self.resolve_path(output_path)
+                self.deck_manager.export_deck(deck['id'], resolved_path)
+                print(f"\n  {Colors.GREEN}✓ Exported to {resolved_path}{Colors.RESET}\n")
         except Exception as e:
             print(f"\n  {Colors.RED}✗ Error: {e}{Colors.RESET}\n")
 
@@ -890,13 +1032,19 @@ class TerminalAnki:
 # ==================== Entry Point ====================
 def main():
     """Application entry point"""
+    # Get script directory for data files
+    script_dir = get_script_dir()
+
     parser = argparse.ArgumentParser(description='Terminal Anki - CLI Vocabulary Trainer')
-    parser.add_argument('--config', default='config.json', help='Config file path')
+    parser.add_argument('--config', default=None, help='Config file path')
     parser.add_argument('--menu', action='store_true', help='Show menu instead of starting learning directly')
     args = parser.parse_args()
 
-    settings = Settings(args.config)
-    app = TerminalAnki(settings)
+    # Use script directory for config if not specified
+    config_path = args.config if args.config else str(script_dir / 'config.json')
+
+    settings = Settings(config_path)
+    app = TerminalAnki(settings, script_dir)
     app.run(menu_mode=args.menu)
 
 

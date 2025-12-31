@@ -10,6 +10,9 @@ __pycache__/
 dist/
 build/
 
+# Executable 
+anki
+
 # Virtual Environment
 venv/
 env/
@@ -20,6 +23,7 @@ vocab.db
 config.json
 *.db
 *.apkg-journal
+*backup*
 
 # IDE
 .vscode/
@@ -44,3 +48,6 @@ config.json
 
 # Temporary files
 cleanup_project.sh
+
+# Scripts folder
+scripts/
