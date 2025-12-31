@@ -138,9 +138,27 @@ qanki/
 - ✅ Export decks as `.apkg` for backup
 - ✅ Settings saved to `config.json`
 
+## Credits
+
+### COCA Vocabulary Database
+
+The COCA vocabulary decks included in this project are based on:
+- **Source**: [coca-vocabulary-20000](https://github.com/llt22/coca-vocabulary-20000)
+- **Author**: llt22
+- **License**: MIT License
+- **Description**: 20,000 most common English words from the Corpus of Contemporary American English (COCA)
+
+We thank the original author for making this valuable resource available under an open license.
+
+### Example Sentences
+
+Example sentences are fetched from the [Free Dictionary API](https://dictionaryapi.dev/), a free and open-source dictionary API.
+
 ## License
 
-MIT
+MIT License - see [LICENSE](LICENSE) file for details.
+
+This project includes third-party content under the MIT License. See the LICENSE file for full attribution.
 
 ## Version
 
